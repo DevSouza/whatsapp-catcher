@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build da imagem
+        run: docker build -t whatsapp-catcher:ci .
+      - name: Smoke test
+        run: |
+          docker run -d --name wacatch -p 4004:4004 whatsapp-catcher:ci
+          for i in $(seq 1 20); do curl -sf http://127.0.0.1:4004/_admin/health && break; sleep 1; done
+          curl -sf -H 'Authorization: Bearer dev-token' http://127.0.0.1:4004/v22.0/300000000000001
+          docker rm -f wacatch

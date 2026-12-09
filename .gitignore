@@ -1,0 +1,9 @@
+node_modules/
+.env
+!.env.example
+*.log
+data/
+*.json.tmp
+*.corrupt-*
+.DS_Store
+Thumbs.db

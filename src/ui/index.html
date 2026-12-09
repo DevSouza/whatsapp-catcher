@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>whatsapp-catcher</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --panel: #fff; --line: #e3e5e8; --text: #1d2125; --muted: #6b7280;
+    --accent: #0f766e; --accent-soft: #e6f4f2; --out: #dcf3ee; --in: #fff; --danger: #b42318; --warn: #b54708;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: var(--bg); height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 15px; margin: 0; font-weight: 650; }
+  header nav { display: flex; gap: 4px; }
+  header nav button { border: 0; background: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; color: var(--muted); font: inherit; }
+  header nav button.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .spacer { flex: 1; }
+  .pill { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #eef0f2; color: var(--muted); }
+  .pill:empty { display: none; }
+  .pill.ok { background: #e7f6ec; color: #067647; }
+  .pill.bad { background: #fdecea; color: var(--danger); }
+  .pill.warn { background: #fef4e6; color: var(--warn); }
+  button.btn { border: 1px solid var(--line); background: var(--panel); padding: 6px 12px; border-radius: 6px; cursor: pointer; font: inherit; }
+  button.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.btn:disabled { opacity: .5; cursor: default; }
+  input, textarea, select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; min-width: 0; }
+  main { flex: 1; min-height: 0; display: flex; }
+  .tab { display: none; flex: 1; min-height: 0; }
+  .tab.active { display: flex; }
+  aside, .col { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .scroll { overflow: auto; min-height: 0; flex: 1; }
+  .muted { color: var(--muted); }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  pre { font-family: var(--mono); font-size: 12px; background: #f7f8fa; border: 1px solid var(--line); border-radius: 6px; padding: 10px; overflow: auto; margin: 0; white-space: pre-wrap; word-break: break-all; }
+  h3 { font-size: 13px; margin: 16px 0 8px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+
+  /* chats */
+  #convs { width: 290px; }
+  #new-conv { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; padding: 10px; border-bottom: 1px solid var(--line); }
+  #conv-list { list-style: none; margin: 0; padding: 0; }
+  #conv-list li { padding: 10px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  #conv-list li.active { background: var(--accent-soft); }
+  #conv-list .name { font-weight: 600; display: flex; justify-content: space-between; gap: 6px; }
+  #conv-list .preview { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #chat { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #chat-head { padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); min-height: 44px; }
+  #msgs { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 6px; }
+  .bubble { max-width: 68%; padding: 8px 10px; border-radius: 8px; box-shadow: 0 1px 1px rgba(0,0,0,.06); cursor: pointer; word-wrap: break-word; white-space: pre-wrap; }
+  /* visão do cliente (você escreve como cliente): cliente à direita, negócio à esquerda */
+  .bubble.in { align-self: flex-end; background: var(--out); }
+  .bubble.out { align-self: flex-start; background: var(--in); }
+  .bubble.selected { outline: 2px solid var(--accent); }
+  .bubble .meta { font-size: 11px; color: var(--muted); text-align: right; margin-top: 2px; }
+  .bubble .wh { font-family: var(--mono); font-size: 11px; margin-top: 6px; padding: 4px 6px; border-radius: 4px; background: #f3f4f6; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .bubble .wh.ok { background: #ecf8f0; color: #067647; }
+  .bubble .wh.bad { background: #fdecea; color: var(--danger); }
+  .bubble .wh.warn { background: #fef4e6; color: var(--warn); }
+  .wh-card { border: 1px solid var(--line); border-radius: 6px; padding: 8px; margin-bottom: 8px; }
+  .wh-card .head { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; font-size: 12px; }
+  .env-tag { font-family: var(--mono); font-size: 10px; padding: 1px 5px; border-radius: 4px; background: #fff4e5; color: #9a5b00; border: 1px solid #f3d19c; margin-left: 4px; white-space: nowrap; }
+  .bubble .tag { font-size: 11px; color: var(--accent); font-weight: 600; }
+  .bubble .quote { border-left: 3px solid var(--accent); padding-left: 6px; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .bubble .btns { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+  .bubble .btns span { border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; font-size: 12px; background: #fff; }
+  .tick.read { color: #2563eb; } .tick.failed { color: var(--danger); }
+  #composer { display: flex; gap: 6px; padding: 10px; background: var(--panel); border-top: 1px solid var(--line); }
+  #composer input { flex: 1; }
+  #detail { width: 380px; border-left: 1px solid var(--line); border-right: 0; padding: 12px; overflow: auto; }
+  .empty { margin: auto; color: var(--muted); text-align: center; }
+
+  /* deliveries */
+  #dlv-list { width: 460px; }
+  .row { padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer; display: grid; grid-template-columns: 70px 1fr auto; gap: 8px; align-items: center; }
+  .row.active { background: var(--accent-soft); }
+  #dlv-detail { flex: 1; padding: 16px; overflow: auto; background: var(--panel); }
+
+  /* config */
+  #tab-config .col { flex: 1; padding: 16px 24px; overflow: auto; border: 0; }
+  .grid { display: grid; grid-template-columns: 180px 1fr; gap: 6px 12px; align-items: center; }
+  .grid code { font-family: var(--mono); font-size: 12px; background: #f7f8fa; padding: 2px 6px; border-radius: 4px; word-break: break-all; }
+  .grid > span:not(.muted) { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
+  .grid .env-tag { margin-left: 0; }
+  form.stack { display: grid; gap: 8px; max-width: 640px; }
+  .msg-err { color: var(--danger); white-space: pre-wrap; }
+  .msg-ok { color: #067647; }
+</style>
+</head>
+<body>
+<header>
+  <h1>whatsapp-catcher</h1>
+  <nav>
+    <button data-tab="chats" class="active">Conversas</button>
+    <button data-tab="webhooks">Webhooks <span id="dlv-badge" class="pill"></span></button>
+    <button data-tab="config">Configuração</button>
+  </nav>
+  <span class="spacer"></span>
+  <span id="wh-status" class="pill">webhook</span>
+  <span id="conn" class="pill">conectando…</span>
+  <button class="btn" id="clear" title="Apaga mensagens e entregas">Limpar tudo</button>
+</header>
+
+<main>
+  <section id="tab-chats" class="tab active">
+    <aside id="convs">
+      <form id="new-conv" title="Abrir conversa com um cliente simulado">
+        <input id="nc-from" placeholder="5511999999999" required>
+        <input id="nc-name" placeholder="Nome">
+        <button class="btn">Abrir</button>
+      </form>
+      <ul id="conv-list" class="scroll"></ul>
+    </aside>
+    <div id="chat">
+      <div id="chat-head"><span class="muted">Selecione ou abra uma conversa</span></div>
+      <div id="msgs"><div class="empty">Mensagens enviadas pela sua aplicação e simuladas pelo cliente aparecem aqui.</div></div>
+      <form id="composer">
+        <input id="composer-text" placeholder="Escrever como cliente (dispara webhook)…" disabled autocomplete="off">
+        <button class="btn primary" disabled>Enviar</button>
+      </form>
+    </div>
+    <aside id="detail"><p class="muted">Clique numa mensagem para ver o payload, timeline de status e entregas de webhook.</p></aside>
+  </section>
+
+  <section id="tab-webhooks" class="tab">
+    <aside id="dlv-list"><div class="scroll" id="dlv-rows"></div></aside>
+    <div id="dlv-detail"><p class="muted">Selecione uma entrega.</p></div>
+  </section>
+
+  <section id="tab-config" class="tab">
+    <div class="col" id="config-left"></div>
+    <div class="col">
+      <h3>Webhook do app</h3>
+      <form class="stack" id="wh-form">
+        <input id="wh-url" placeholder="http://localhost:3000/webhook" required>
+        <input id="wh-token" placeholder="verify token">
+        <label><input type="checkbox" id="wh-skip"> pular verificação (hub.challenge)</label>
+        <div><button class="btn primary">Salvar webhook</button> <button class="btn" type="button" id="wh-verify">Testar handshake</button> <button class="btn" type="button" id="wh-remove">Remover</button></div>
+        <div id="wh-result"></div>
+      </form>
+      <div id="wh-pinned" class="muted" style="font-size:12px"></div>
+      <h3>Settings</h3>
+      <form class="stack" id="settings-form">
+        <textarea id="settings-json" rows="14" class="mono"></textarea>
+        <div><button class="btn primary">Salvar settings</button></div>
+        <div id="settings-result"></div>
+        <div id="settings-pinned" class="muted" style="font-size:12px"></div>
+      </form>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const json = (v) => esc(JSON.stringify(v, null, 2));
+const time = (iso) => new Date(iso).toLocaleTimeString();
+
+async function api(path, opts = {}) {
+  const res = await fetch('/_admin' + path, {
+    method: opts.method ?? 'GET',
+    headers: { 'content-type': 'application/json' },
+    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) { const e = new Error(data?.error ?? res.statusText); e.data = data; throw e; }
+  return data;
+}
+
+const state = { config: null, convs: [], current: null, messages: [], selectedMsg: null, deliveries: [], selectedDlv: null, names: {} };
+
+// ---- tabs
+document.querySelectorAll('header nav button').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('header nav button').forEach((x) => x.classList.toggle('active', x === b));
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
+});
+
+// ---- rendering helpers
+function renderContent(m) {
+  const c = m.content ?? {};
+  switch (m.type) {
+    case 'text': return esc(c.body);
+    case 'template': return `<span class="tag">TEMPLATE</span> <b>${esc(c.name)}</b> <span class="muted">(${esc(c.language?.code)})</span>` +
+      (c.components ? `<div class="mono muted">${esc(JSON.stringify(c.components))}</div>` : '');
+    case 'image': case 'video': case 'audio': case 'document': case 'sticker':
+      return `<span class="tag">${m.type.toUpperCase()}</span> ${esc(c.link ?? c.id ?? '')}${c.caption ? '<br>' + esc(c.caption) : ''}${c.filename ? '<br>' + esc(c.filename) : ''}`;
+    case 'location': return `<span class="tag">LOCALIZAÇÃO</span> ${esc(c.name ?? '')} ${esc(c.latitude)}, ${esc(c.longitude)}`;
+    case 'reaction': return `<span class="tag">REAÇÃO</span> ${esc(c.emoji || '(removida)')}`;
+    case 'contacts': return `<span class="tag">CONTATOS</span> ${esc((Array.isArray(c) ? c : []).map((x) => x.name?.formatted_name).join(', '))}`;
+    case 'button': return `<span class="tag">BOTÃO</span> ${esc(c.text)}`;
+    case 'interactive': {
+      if (c.type === 'button_reply') return `<span class="tag">RESPOSTA</span> ${esc(c.button_reply?.title)} <span class="muted">#${esc(c.button_reply?.id)}</span>`;
+      if (c.type === 'list_reply') return `<span class="tag">LISTA</span> ${esc(c.list_reply?.title)} <span class="muted">#${esc(c.list_reply?.id)}</span>`;
+      const btns = c.action?.buttons?.map((b) => `<span>${esc(b.reply?.title)}</span>`).join('') ?? '';
+      const list = c.action?.sections ? `<span>☰ ${esc(c.action.button)}</span>` : '';
+      return `<span class="tag">INTERATIVA · ${esc(c.type)}</span>${c.header?.text ? '<br><b>' + esc(c.header.text) + '</b>' : ''}<br>${esc(c.body?.text ?? '')}` +
+        (c.footer?.text ? `<div class="muted">${esc(c.footer.text)}</div>` : '') + `<div class="btns">${btns}${list}</div>`;
+    }
+    default: return `<span class="tag">${esc(m.type)}</span> <span class="mono">${esc(JSON.stringify(c))}</span>`;
+  }
+}
+
+function tick(m) {
+  if (m.direction === 'inbound') return m.status === 'read' ? '<span class="tick read" title="lida">✓✓</span>' : '';
+  return { accepted: '<span title="aceita">🕓</span>', sent: '<span title="enviada">✓</span>', delivered: '<span title="entregue">✓✓</span>',
+    read: '<span class="tick read" title="lida">✓✓</span>', failed: '<span class="tick failed" title="falhou">⚠</span>' }[m.status] ?? '';
+}
+
+const whClass = (w) => (w.status === 'success' ? 'ok' : w.status === 'failed' ? 'bad' : 'warn');
+const oneLine = (v, n = 90) => { const t = String(v ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };
+
+/** Resumo do retorno do webhook mostrado embaixo da bolha. */
+function webhookLine(w) {
+  if (!w) return '';
+  const what = w.event === 'message' ? 'webhook' : w.event;
+  let text;
+  if (w.status === 'skipped') text = 'webhook não enviado: ' + w.reason;
+  else if (!w.response) text = what + ' ' + w.status + '…';
+  else if (w.response.error) text = `${what} ${w.status} · ${w.response.error}`;
+  else text = `↩ ${what} ${w.response.status_code}${w.response.body ? ' · ' + oneLine(w.response.body) : ' · (corpo vazio)'}`;
+  if (w.status === 'retrying') text += ` (tentativa ${w.attempts}, retentando)`;
+  return `<div class="wh ${whClass(w)}" title="${esc(w.response?.body ?? w.reason ?? '')}">${esc(text)}</div>`;
+}
+
+/** Card completo com o retorno do webhook (painel de detalhe). */
+function webhookCard(d) {
+  const r = d.response;
+  const label = d.event === 'message' ? 'mensagem recebida' : d.event.replace('status:', 'status: ');
+  return `<div class="wh-card">
+    <div class="head"><span class="pill ${whClass(d)}">${esc(d.status)}</span><b>${esc(label)}</b>
+      ${r ? `<span class="mono">HTTP ${esc(r.status_code ?? '—')} · ${esc(r.duration_ms)}ms · ${d.attempts} tentativa(s)</span>` : ''}</div>
+    ${d.reason ? `<div class="msg-err">${esc(d.reason)}</div>` : ''}
+    ${r?.error ? `<div class="msg-err mono">${esc(r.error)}</div>` : ''}
+    ${r ? `<div class="muted" style="font-size:12px">Resposta do webhook:</div><pre>${r.body ? esc(r.body) : '<span class="muted">(corpo vazio)</span>'}</pre>` : ''}
+  </div>`;
+}
+
+const hintList = (h) => (h?.length ? `<ul style="margin:6px 0 0;padding-left:18px">${h.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
+
+const convKey = (c) => c && `${c.phone_number_id}:${c.wa_id}`;
+
+function renderConvs() {
+  const list = [...state.convs];
+  if (state.current && !list.some((c) => convKey(c) === convKey(state.current))) list.unshift({ ...state.current, count: 0, unread: 0 });
+  $('#conv-list').innerHTML = list.map((c) => {
+    const last = c.last_message;
+    const preview = last ? (last.direction === 'outbound' ? '↗ ' : '↘ ') + (last.type === 'text' ? last.content?.body : `[${last.type}]`) : 'nova conversa';
+    const name = c.profile_name ?? state.names[c.wa_id] ?? '';
+    return `<li data-key="${esc(convKey(c))}" class="${convKey(c) === convKey(state.current) ? 'active' : ''}">
+      <div class="name"><span>${esc(name || '+' + c.wa_id)}</span>${c.unread ? `<span class="pill ok">${c.unread}</span>` : ''}</div>
+      <div class="preview">${name ? '+' + esc(c.wa_id) + ' · ' : ''}${esc(preview)}</div></li>`;
+  }).join('') || '<li class="muted">Nenhuma conversa ainda.</li>';
+  document.querySelectorAll('#conv-list li[data-key]').forEach((li) => li.onclick = () => {
+    const c = list.find((x) => convKey(x) === li.dataset.key);
+    selectConv({ phone_number_id: c.phone_number_id, wa_id: c.wa_id, profile_name: c.profile_name });
+  });
+}
+
+function renderChat() {
+  const c = state.current;
+  const on = Boolean(c);
+  $('#composer-text').disabled = !on; $('#composer button').disabled = !on;
+  if (!c) return;
+  const name = c.profile_name ?? state.names[c.wa_id];
+  $('#chat-head').innerHTML = `<b>${esc(name || '+' + c.wa_id)}</b> <span class="muted mono">wa_id ${esc(c.wa_id)} · phone_number_id ${esc(c.phone_number_id)}</span>`;
+  const byId = Object.fromEntries(state.messages.map((m) => [m.id, m]));
+  $('#msgs').innerHTML = state.messages.map((m) => {
+    const q = m.context?.id ?? m.context?.message_id;
+    const quoted = q && byId[q] ? `<div class="quote">${renderContent(byId[q])}</div>` : (q ? `<div class="quote mono">↩ ${esc(q.slice(0, 24))}…</div>` : '');
+    return `<div class="bubble ${m.direction === 'inbound' ? 'in' : 'out'} ${state.selectedMsg === m.id ? 'selected' : ''}" data-id="${esc(m.id)}">${quoted}${renderContent(m)}<div class="meta">${time(m.created_at)} ${tick(m)}</div>${webhookLine(m.webhook)}</div>`;
+  }).join('') || '<div class="empty">Sem mensagens. Escreva algo como cliente abaixo.</div>';
+  document.querySelectorAll('.bubble').forEach((b) => b.onclick = () => { state.selectedMsg = b.dataset.id; renderChat(); renderDetail(); });
+  const box = $('#msgs'); box.scrollTop = box.scrollHeight;
+}
+
+async function renderDetail() {
+  if (!state.selectedMsg) return;
+  let m;
+  try { m = await api('/messages/' + encodeURIComponent(state.selectedMsg)); } catch { return; }
+  const actions = m.direction === 'outbound'
+    ? `<div style="display:flex;gap:4px;flex-wrap:wrap">${['sent', 'delivered', 'read', 'failed'].map((s) => `<button class="btn" data-status="${s}">${s}</button>`).join('')}</div>`
+    : `<button class="btn" id="reply-to">Responder citando (como cliente)</button>`;
+  $('#detail').innerHTML = `
+    <div class="mono">${esc(m.id)}</div>
+    <p><span class="pill">${m.direction}</span> <span class="pill">${esc(m.type)}</span>${m.api_version ? ` <span class="pill">${esc(m.api_version)}</span>` : ''} <span class="pill ${m.status === 'failed' ? 'bad' : 'ok'}">${esc(m.status)}</span></p>
+    ${actions}
+    ${m.statuses.length ? `<h3>Timeline</h3>${m.statuses.map((s) => `<div class="mono">${time(s.at)} · ${esc(s.status)}${s.error ? ' · ' + esc(s.error.code + ' ' + s.error.title) : ''}</div>`).join('')}` : ''}
+    <h3>Webhooks e retorno</h3>${m.deliveries.map(webhookCard).join('') || '<span class="muted">nenhum</span>'}
+    <h3>Payload</h3><pre>${json(m.payload)}</pre>`;
+  document.querySelectorAll('#detail [data-status]').forEach((b) => b.onclick = async () => {
+    try { await api(`/messages/${encodeURIComponent(m.id)}/status`, { method: 'POST', body: { status: b.dataset.status } }); } catch (e) { alert(e.message); }
+  });
+  const rt = $('#reply-to');
+  if (rt) rt.onclick = () => { state.replyTo = m.id; $('#composer-text').placeholder = 'Respondendo à mensagem selecionada…'; $('#composer-text').focus(); };
+}
+
+function renderDeliveries() {
+  const failed = state.deliveries.filter((d) => d.status === 'failed').length;
+  $('#dlv-badge').textContent = failed ? failed + ' falha(s)' : '';
+  $('#dlv-badge').className = 'pill ' + (failed ? 'bad' : '');
+  $('#dlv-rows').innerHTML = state.deliveries.map((d) => {
+    const cls = d.status === 'success' ? 'ok' : d.status === 'skipped' || d.status === 'retrying' || d.status === 'pending' ? 'warn' : 'bad';
+    const label = d.kind === 'status' ? `status: ${d.payload.entry[0].changes[0].value.statuses[0].status}` : 'mensagem recebida';
+    return `<div class="row ${state.selectedDlv === d.id ? 'active' : ''}" data-id="${d.id}">
+      <span class="pill ${cls}">${esc(d.status)}</span><span>${esc(label)}<div class="muted mono">${esc(d.url ?? d.reason)}</div></span><span class="muted">${time(d.created_at)}</span></div>`;
+  }).join('') || '<p class="muted" style="padding:12px">Nenhuma entrega ainda.</p>';
+  document.querySelectorAll('#dlv-rows .row').forEach((r) => r.onclick = () => { state.selectedDlv = r.dataset.id; renderDeliveries(); renderDeliveryDetail(); });
+}
+
+function renderDeliveryDetail() {
+  const d = state.deliveries.find((x) => x.id === state.selectedDlv);
+  if (!d) return;
+  $('#dlv-detail').innerHTML = `
+    <div style="display:flex;gap:8px;align-items:center"><b class="mono">${esc(d.id)}</b><span class="pill">${esc(d.status)}</span><span class="spacer"></span><button class="btn" id="dlv-retry">Reenviar</button></div>
+    <p class="mono">POST ${esc(d.url ?? '—')} ${d.source ? '(' + esc(d.source) + ')' : ''}</p>
+    ${d.reason ? `<p class="msg-err">${esc(d.reason)}</p>` : ''}
+    <h3>Tentativas</h3>${d.attempts.map((a) => `<pre>#${a.n} ${esc(a.at)} · ${a.status_code ?? '—'} · ${a.duration_ms}ms${a.effective_url ? '\n→ ' + esc(a.effective_url) : ''}${a.error ? '\n' + esc(a.error) : ''}${a.response_body ? '\n\n' + esc(a.response_body) : ''}</pre>`).join('<br>') || '<span class="muted">nenhuma</span>'}
+    <h3>Payload</h3><pre>${json(d.payload)}</pre>`;
+  $('#dlv-retry').onclick = async () => { try { await api(`/deliveries/${d.id}/retry`, { method: 'POST' }); } catch (e) { alert(e.message); } };
+}
+
+function renderConfig() {
+  const c = state.config; if (!c) return;
+  const token = c.tokens[0]?.token ?? '';
+  const phone = c.phone_numbers[0];
+  const base = location.origin;
+  const pinned = c.pinned ?? {};
+  // marca campos fixados pelo docker compose / env (voltam ao valor do env a cada start)
+  const pin = (...keys) => keys.filter((k) => pinned[k]).map((k) => `<span class="env-tag" title="definido por ${esc(pinned[k])} (docker compose / env): reaplicado a cada start">${esc(pinned[k])}</span>`).join('');
+  const row = (k, v, ...keys) => `<span class="muted">${k}</span><span><code>${esc(v)}</code>${pin(...keys)}</span>`;
+  // não redesenha enquanto o usuário edita um número
+  const editing = document.activeElement?.closest?.('.phone-form');
+  if (!editing) $('#config-left').innerHTML = `
+    <h3>Credenciais (use no seu .env)</h3>
+    <div class="grid">
+      ${row('Graph API base URL', `${base}/${c.settings.api_version}`)}
+      ${row('Versões aceitas', c.settings.supported_api_versions?.join(', ') ?? 'qualquer vXX.X')}
+      ${row('Access token(s)', c.tokens.map((t) => t.token).join(', '), 'tokens')}
+      ${row('App ID', c.app.id, 'app.id')}${row('App secret', c.app.secret, 'app.secret')}
+      ${row('Webhook URL', c.webhook.app.url ?? '(não configurado)', 'webhook.url')}${row('Verify token', c.webhook.app.verify_token, 'webhook.verify_token')}
+      ${row('Estado', c.persistence ? `salvo em ${c.persistence.file}${c.persistence.last_error ? ' · ERRO: ' + c.persistence.last_error : ''}${c.persistence.load_error ? ' · AVISO: ' + c.persistence.load_error : ''}` : 'só em memória (perde ao reiniciar)')}
+      ${c.phone_numbers.map((p, i) => row('Phone number id', `${p.id}  (${p.display_phone_number} · WABA ${p.waba_id})`, ...(i === 0 ? ['phone.id', 'phone.display_phone_number', 'phone.verified_name', 'phone.waba_id'] : []))).join('')}
+    </div>
+    <h3>Números de negócio</h3>
+    ${c.phone_numbers.map((p) => `
+      <form class="phone-form" data-id="${esc(p.id)}" style="display:grid;grid-template-columns:1.3fr 1.1fr 1.1fr auto;gap:6px;margin-bottom:6px">
+        <input name="id" value="${esc(p.id)}" title="phone_number_id" placeholder="phone_number_id" class="mono">
+        <input name="display_phone_number" value="${esc(p.display_phone_number)}" title="display_phone_number" placeholder="+55 11 99999-0000">
+        <input name="verified_name" value="${esc(p.verified_name)}" title="verified_name" placeholder="Nome verificado">
+        <button class="btn primary">Salvar</button>
+      </form>`).join('')}
+    <div id="phone-result" class="muted" style="font-size:12px">Trocar o phone_number_id migra mensagens e entregas para o novo id. Lembre de atualizar a URL que a sua app usa.</div>
+    ${pin('phone.id', 'phone.display_phone_number', 'phone.verified_name') ? `<div class="muted" style="font-size:12px;margin-top:4px">O 1º número vem do docker compose ${pin('phone.id', 'phone.display_phone_number', 'phone.verified_name')}: edições aqui valem até o próximo restart.</div>` : ''}
+    <h3>Enviar mensagem (sua aplicação faz isso)</h3>
+    <pre>curl -X POST ${esc(base)}/${esc(c.settings.api_version)}/${esc(phone?.id)}/messages \\
+  -H "Authorization: Bearer ${esc(token)}" \\
+  -H "Content-Type: application/json" \\
+  -d '{"messaging_product":"whatsapp","to":"5511999999999","type":"text","text":{"body":"Olá!"}}'</pre>
+    <h3>Simular mensagem do cliente</h3>
+    <pre>curl -X POST ${esc(base)}/_admin/inbound \\
+  -H "Content-Type: application/json" \\
+  -d '{"from":"5511999999999","name":"Maria","text":"Oi!"}'</pre>
+    <p class="muted">Documentação completa da API de gerenciamento: <a href="/_admin" target="_blank">GET /_admin</a></p>`;
+  document.querySelectorAll('.phone-form').forEach((form) => form.onsubmit = async (e) => {
+    e.preventDefault();
+    const out = $('#phone-result');
+    const body = Object.fromEntries(new FormData(form));
+    try {
+      const r = await api('/phone-numbers/' + encodeURIComponent(form.dataset.id), { method: 'PATCH', body });
+      const msg = `<span class="msg-ok">Salvo${r.previous_id ? `: ${esc(r.previous_id)} → ${esc(r.id)}` : ''}.</span>`;
+      document.activeElement?.blur();
+      await loadConfig();
+      $('#phone-result').innerHTML = msg;
+    } catch (err) { out.innerHTML = `<span class="msg-err">${esc(err.message)}</span>`; }
+  });
+  const whPins = pin('webhook.url', 'webhook.verify_token');
+  $('#wh-pinned').innerHTML = whPins ? `Definido pelo docker compose ${whPins}: edições aqui valem até o próximo restart.` : '';
+  const setPins = pin(...Object.keys(pinned).filter((k) => k.startsWith('settings.')));
+  $('#settings-pinned').innerHTML = setPins ? `Fixados pelo docker compose (reaplicados a cada start): ${setPins}` : '';
+  if (document.activeElement?.id !== 'settings-json') $('#settings-json').value = JSON.stringify(c.settings, null, 2);
+  if (!$('#wh-url').value) $('#wh-url').value = c.webhook.app.url ?? '';
+  if (!$('#wh-token').value) $('#wh-token').value = c.webhook.app.verify_token ?? '';
+  const eff = c.webhook.phone_numbers[0]?.effective;
+  $('#wh-status').textContent = eff?.url ? 'webhook: ' + eff.url : 'sem webhook';
+  $('#wh-status').className = 'pill ' + (eff?.url ? 'ok' : 'warn');
+  $('#wh-status').title = eff?.reason ?? eff?.source ?? '';
+}
+
+// ---- data loading
+async function loadConvs() { state.convs = await api('/conversations'); renderConvs(); }
+async function loadMessages() {
+  if (!state.current) return;
+  state.messages = await api(`/messages?phone_number_id=${state.current.phone_number_id}&wa_id=${state.current.wa_id}`);
+  renderChat();
+}
+async function loadDeliveries() { state.deliveries = await api('/deliveries?limit=300'); renderDeliveries(); renderDeliveryDetail(); }
+async function loadConfig() { state.config = await api('/config'); renderConfig(); }
+
+function selectConv(c) {
+  state.current = c; state.selectedMsg = null; state.replyTo = null;
+  $('#detail').innerHTML = '<p class="muted">Clique numa mensagem para ver detalhes.</p>';
+  renderConvs(); loadMessages();
+}
+
+let pending = {};
+function schedule(name, fn) { clearTimeout(pending[name]); pending[name] = setTimeout(fn, 60); }
+
+// ---- forms
+$('#new-conv').onsubmit = (e) => {
+  e.preventDefault();
+  const wa_id = $('#nc-from').value.replace(/\D/g, '');
+  if (!wa_id) return;
+  const name = $('#nc-name').value.trim();
+  if (name) state.names[wa_id] = name;
+  selectConv({ phone_number_id: state.config.phone_numbers[0].id, wa_id, profile_name: name || null });
+  $('#composer-text').focus();
+};
+
+$('#composer').onsubmit = async (e) => {
+  e.preventDefault();
+  const text = $('#composer-text').value;
+  if (!text || !state.current) return;
+  $('#composer-text').value = '';
+  const c = state.current;
+  try {
+    const r = await api('/inbound', { method: 'POST', body: { phone_number_id: c.phone_number_id, from: c.wa_id, name: c.profile_name ?? state.names[c.wa_id] ?? undefined, text, reply_to: state.replyTo ?? undefined } });
+    if (r.webhook?.status === 'skipped') console.warn(r.webhook.reason);
+  } catch (err) { alert(err.message); }
+  state.replyTo = null; $('#composer-text').placeholder = 'Escrever como cliente (dispara webhook)…';
+};
+
+$('#wh-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const out = $('#wh-result');
+  out.innerHTML = '<span class="muted">verificando…</span>';
+  try {
+    const r = await api('/webhook', { method: 'PUT', body: { url: $('#wh-url').value, verify_token: $('#wh-token').value, skip_verification: $('#wh-skip').checked } });
+    out.innerHTML = `<span class="msg-ok">Webhook salvo${r.verification ? ' e verificado' : ' (sem verificação)'}.</span>`;
+  } catch (err) { out.innerHTML = `<div class="msg-err"><b>${esc(err.message)}</b>${hintList(err.data?.hints)}</div>`; }
+};
+$('#wh-verify').onclick = async () => {
+  const out = $('#wh-result');
+  try {
+    const r = await api('/webhook/verify', { method: 'POST', body: { url: $('#wh-url').value || undefined, verify_token: $('#wh-token').value || undefined } });
+    out.innerHTML = r.ok ? `<span class="msg-ok">Handshake OK (${r.duration_ms}ms)</span>` : `<div class="msg-err"><b>Falhou: ${esc(r.error)}</b>${r.status_code ? ` (HTTP ${esc(r.status_code)})` : ''}${r.redirected ? `<div class="mono">via ${esc(r.effective_url)}</div>` : ''}${hintList(r.hints)}</div>`;
+  } catch (err) { out.innerHTML = `<div class="msg-err">${esc(err.message)}</div>`; }
+};
+$('#wh-remove').onclick = async () => { await api('/webhook', { method: 'DELETE' }); $('#wh-url').value = ''; $('#wh-result').innerHTML = '<span class="muted">removido</span>'; };
+
+$('#settings-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const out = $('#settings-result');
+  try {
+    await api('/config', { method: 'PATCH', body: JSON.parse($('#settings-json').value) });
+    out.innerHTML = '<span class="msg-ok">Salvo.</span>';
+  } catch (err) { out.innerHTML = `<div class="msg-err">${esc(err.message)}</div>`; }
+};
+
+$('#clear').onclick = async () => { if (confirm('Apagar todas as mensagens e entregas?')) { await api('/messages', { method: 'DELETE' }); } };
+
+// ---- live updates
+function connect() {
+  const es = new EventSource('/_admin/events');
+  es.onopen = () => { $('#conn').textContent = 'ao vivo'; $('#conn').className = 'pill ok'; refreshAll(); };
+  es.onerror = () => { $('#conn').textContent = 'desconectado'; $('#conn').className = 'pill bad'; };
+  const onMsg = () => { schedule('convs', loadConvs); schedule('msgs', loadMessages); if (state.selectedMsg) schedule('detail', renderDetail); };
+  es.addEventListener('message', onMsg);
+  es.addEventListener('message.updated', onMsg);
+  const onDelivery = () => { schedule('dlv', loadDeliveries); schedule('msgs', loadMessages); if (state.selectedMsg) schedule('detail', renderDetail); };
+  es.addEventListener('delivery', onDelivery);
+  es.addEventListener('delivery.updated', onDelivery);
+  es.addEventListener('config', () => schedule('config', loadConfig));
+  es.addEventListener('phone.renamed', (ev) => {
+    const { from, to } = JSON.parse(ev.data);
+    if (state.current?.phone_number_id === from) state.current.phone_number_id = to;
+    refreshAll();
+  });
+  es.addEventListener('reset', () => { state.selectedMsg = null; refreshAll(); });
+}
+function refreshAll() { loadConfig(); loadConvs(); loadMessages(); loadDeliveries(); }
+connect();
+</script>
+</body>
+</html>

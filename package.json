@@ -1,0 +1,33 @@
+{
+  "name": "whatsapp-catcher",
+  "version": "0.1.0",
+  "description": "Simulador leve da WhatsApp Cloud API para desenvolvimento local (estilo mailcatcher).",
+  "type": "module",
+  "main": "src/server.js",
+  "exports": {
+    ".": "./src/server.js"
+  },
+  "bin": {
+    "wacatch": "src/index.js"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "whatsapp",
+    "cloud-api",
+    "mock",
+    "simulator",
+    "webhook",
+    "mailcatcher"
+  ],
+  "license": "MIT"
+}

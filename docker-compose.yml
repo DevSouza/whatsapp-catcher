@@ -1,0 +1,93 @@
+# Uso:
+#   docker compose up -d                      # só o simulador  -> http://localhost:4004
+#   docker compose --profile example up -d    # simulador + bot de exemplo (echo-bot)
+#
+# Configuração: edite os parâmetros abaixo ou, melhor, defina-os no arquivo .env ao lado
+# deste arquivo (veja .env.example) e rode `docker compose up -d` de novo.
+#
+# Parâmetros definidos (não vazios) são reaplicados a cada start, por cima do estado salvo:
+# o compose é a fonte da verdade para eles. Deixe um parâmetro vazio para gerenciá-lo pela
+# UI / Admin API (aí vale o que estiver salvo no volume).
+
+name: whatsapp-catcher
+
+services:
+  whatsapp-catcher:
+    build: .
+    # imagem publicada (ex: usuario/whatsapp-catcher:1) ou build local deste diretório
+    image: ${WACATCH_IMAGE:-whatsapp-catcher:latest}
+    container_name: whatsapp-catcher
+    restart: unless-stopped
+    ports:
+      - "${WACATCH_PORT:-4004}:4004"
+    environment:
+      # ---- webhook da sua aplicação ------------------------------------------------
+      # localhost/127.0.0.1 é redirecionado para o host (WACATCH_LOCALHOST_ALIAS)
+      WACATCH_WEBHOOK_URL: ${WACATCH_WEBHOOK_URL:-}
+      WACATCH_VERIFY_TOKEN: ${WACATCH_VERIFY_TOKEN:-dev-verify-token}
+      WACATCH_APP_SECRET: ${WACATCH_APP_SECRET:-dev-app-secret}   # assina o X-Hub-Signature-256
+      WACATCH_APP_ID: ${WACATCH_APP_ID:-100000000000001}
+
+      # ---- autenticação (Authorization: Bearer ...) --------------------------------
+      WACATCH_TOKENS: ${WACATCH_TOKENS:-dev-token}                 # separados por vírgula
+      WACATCH_ACCEPT_ANY_TOKEN: ${WACATCH_ACCEPT_ANY_TOKEN:-}
+
+      # ---- número de negócio -------------------------------------------------------
+      WACATCH_PHONE_NUMBER_ID: ${WACATCH_PHONE_NUMBER_ID:-300000000000001}
+      WACATCH_DISPLAY_PHONE_NUMBER: ${WACATCH_DISPLAY_PHONE_NUMBER:-+1 555-000-0001}
+      WACATCH_VERIFIED_NAME: ${WACATCH_VERIFIED_NAME:-WhatsApp Catcher}
+      WACATCH_WABA_ID: ${WACATCH_WABA_ID:-200000000000001}
+
+      # ---- comportamento (vazio = padrão / gerenciado pela UI) ---------------------
+      # dentro do container "localhost" é o próprio container: webhooks para localhost vão para o host
+      WACATCH_LOCALHOST_ALIAS: ${WACATCH_LOCALHOST_ALIAS:-host.docker.internal}
+      WACATCH_API_VERSION: ${WACATCH_API_VERSION:-}             # padrão v22.0
+      WACATCH_API_VERSIONS: ${WACATCH_API_VERSIONS:-}           # padrão v21.0,v22.0 (* = qualquer)
+      WACATCH_AUTO_STATUSES: ${WACATCH_AUTO_STATUSES:-}         # padrão sent,delivered (none = nenhum)
+      WACATCH_STATUS_DELAY_MS: ${WACATCH_STATUS_DELAY_MS:-}     # padrão 300
+      WACATCH_ENFORCE_24H_WINDOW: ${WACATCH_ENFORCE_24H_WINDOW:-}
+      WACATCH_ALLOWED_RECIPIENTS: ${WACATCH_ALLOWED_RECIPIENTS:-}
+      WACATCH_WEBHOOK_RETRIES: ${WACATCH_WEBHOOK_RETRIES:-}     # padrão 2
+      WACATCH_WEBHOOK_RETRY_DELAY_MS: ${WACATCH_WEBHOOK_RETRY_DELAY_MS:-}
+      WACATCH_WEBHOOK_TIMEOUT_MS: ${WACATCH_WEBHOOK_TIMEOUT_MS:-}
+      WACATCH_MAX_MESSAGES: ${WACATCH_MAX_MESSAGES:-}
+      WACATCH_LOG: ${WACATCH_LOG:-false}
+      # estado (config, números, mensagens, webhooks) sobrevive a restart/recreate; apagar: docker compose down -v
+      WACATCH_DATA_FILE: /data/state.json
+    volumes:
+      - wacatch-data:/data
+    extra_hosts:
+      # permite webhooks para apps no host também no Linux
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4004/_admin/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Bot de exemplo: recebe webhooks e responde com eco (examples/echo-bot.js)
+  echo-bot:
+    profiles: ["example"]
+    build:
+      context: ./examples
+      dockerfile_inline: |
+        FROM node:24-alpine
+        WORKDIR /app
+        COPY echo-bot.js ./echo-bot.mjs
+        USER node
+        CMD ["node", "echo-bot.mjs"]
+    image: whatsapp-catcher-echo-bot:latest
+    container_name: whatsapp-catcher-echo-bot
+    environment:
+      GRAPH_URL: http://whatsapp-catcher:4004/v22.0
+      WEBHOOK_URL: http://echo-bot:3000/webhook
+      WHATSAPP_TOKEN: ${ECHO_BOT_TOKEN:-dev-token}  # um dos WACATCH_TOKENS
+      APP_SECRET: ${WACATCH_APP_SECRET:-dev-app-secret}
+      VERIFY_TOKEN: ${WACATCH_VERIFY_TOKEN:-dev-verify-token}
+      PORT: "3000"
+    depends_on:
+      whatsapp-catcher:
+        condition: service_healthy
+
+volumes:
+  wacatch-data:
